@@ -32,7 +32,7 @@ type User = {
   name: string;
   email: string;
   role: string;
-  created_at: string;
+  createdAt: string;
 };
 
 export default function AdminDashboardPage() {
@@ -148,7 +148,7 @@ export default function AdminDashboardPage() {
 
   const handleDeleteUser = async () => {
     if (!editingUser) return;
-    
+
     setIsSubmitting(true);
     setError("");
 
@@ -353,7 +353,7 @@ export default function AdminDashboardPage() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-zinc-500">
-                        {format(new Date(user.created_at), "MMM d, yyyy")}
+                        {format(new Date(user.createdAt), "MMM d, yyyy")}
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-2">

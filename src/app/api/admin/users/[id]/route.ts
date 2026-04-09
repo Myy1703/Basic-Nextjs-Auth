@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import bcrypt from "bcryptjs";
 import { authOptions } from "@/lib/auth";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { users } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 
 // PUT /api/admin/users/[id] — Update a user
 export async function PUT(
@@ -27,26 +29,38 @@ export async function PUT(
       updateData.password = await bcrypt.hash(password, 10);
     }
 
-    const { data: updatedUser, error } = await supabaseAdmin
-      .from("users")
-      .update(updateData)
-      .eq("id", id)
-      .select("id, name, email, role, created_at, updated_at")
-      .single();
+    const [updatedUser] = await db
+      .update(users)
+      .set(updateData)
+      .where(eq(users.id, id))
+      .returning({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        role: users.role,
+        createdAt: users.createdAt,
+        updatedAt: users.updatedAt,
+      });
 
-    if (error) {
-      if (error.code === "23505") {
-        return NextResponse.json(
-          { error: "A user with this email already exists" },
-          { status: 409 }
-        );
-      }
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    if (!updatedUser) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
     return NextResponse.json(updatedUser);
-  } catch (error) {
+  } catch (error: unknown) {
     console.error("Error updating user:", error);
+
+    // Handle unique constraint violation
+    if (
+      error instanceof Error &&
+      error.message.includes("unique")
+    ) {
+      return NextResponse.json(
+        { error: "A user with this email already exists" },
+        { status: 409 }
+      );
+    }
+
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }
@@ -75,14 +89,7 @@ export async function DELETE(
       );
     }
 
-    const { error } = await supabaseAdmin
-      .from("users")
-      .delete()
-      .eq("id", id);
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
+    await db.delete(users).where(eq(users.id, id));
 
     return NextResponse.json({ message: "User deleted successfully" });
   } catch (error) {

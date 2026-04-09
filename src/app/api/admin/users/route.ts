@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import bcrypt from "bcryptjs";
 import { authOptions } from "@/lib/auth";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { users } from "@/lib/db/schema";
+import { desc } from "drizzle-orm";
 
 // GET /api/admin/users — Fetch all users
 export async function GET() {
@@ -13,16 +15,19 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
 
-    const { data: users, error } = await supabaseAdmin
-      .from("users")
-      .select("id, name, email, role, created_at, updated_at")
-      .order("created_at", { ascending: false });
+    const allUsers = await db
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        role: users.role,
+        createdAt: users.createdAt,
+        updatedAt: users.updatedAt,
+      })
+      .from(users)
+      .orderBy(desc(users.createdAt));
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    return NextResponse.json(users);
+    return NextResponse.json(allUsers);
   } catch (error) {
     console.error("Error fetching users:", error);
     return NextResponse.json(
@@ -52,30 +57,37 @@ export async function POST(request: Request) {
     // Hash the password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    const { data: newUser, error } = await supabaseAdmin
-      .from("users")
-      .insert({
+    const [newUser] = await db
+      .insert(users)
+      .values({
         name,
         email,
         password: hashedPassword,
         role: role || "user",
       })
-      .select("id, name, email, role, created_at")
-      .single();
-
-    if (error) {
-      if (error.code === "23505") {
-        return NextResponse.json(
-          { error: "A user with this email already exists" },
-          { status: 409 }
-        );
-      }
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
+      .returning({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        role: users.role,
+        createdAt: users.createdAt,
+      });
 
     return NextResponse.json(newUser, { status: 201 });
-  } catch (error) {
+  } catch (error: unknown) {
     console.error("Error creating user:", error);
+
+    // Handle unique constraint violation
+    if (
+      error instanceof Error &&
+      error.message.includes("unique") 
+    ) {
+      return NextResponse.json(
+        { error: "A user with this email already exists" },
+        { status: 409 }
+      );
+    }
+
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }

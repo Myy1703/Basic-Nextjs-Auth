@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { supabaseAdmin } from "@/lib/supabase";
+import { db } from "@/lib/db";
+import { users } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 
 export async function POST(request: Request) {
   try {
@@ -22,11 +24,10 @@ export async function POST(request: Request) {
     }
 
     // Check if user already exists
-    const { data: existingUser } = await supabaseAdmin
-      .from("users")
-      .select("id")
-      .eq("email", email)
-      .single();
+    const existingUser = await db.query.users.findFirst({
+      where: eq(users.email, email),
+      columns: { id: true },
+    });
 
     if (existingUser) {
       return NextResponse.json(
@@ -39,24 +40,20 @@ export async function POST(request: Request) {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     // Insert the new user
-    const { data: newUser, error } = await supabaseAdmin
-      .from("users")
-      .insert({
+    const [newUser] = await db
+      .insert(users)
+      .values({
         name,
         email,
         password: hashedPassword,
         role: "user", // New signups are always regular users
       })
-      .select("id, name, email, role")
-      .single();
-
-    if (error) {
-      console.error("Supabase insert error:", error);
-      return NextResponse.json(
-        { error: "Failed to create account" },
-        { status: 500 }
-      );
-    }
+      .returning({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        role: users.role,
+      });
 
     return NextResponse.json(
       { message: "Account created successfully", user: newUser },

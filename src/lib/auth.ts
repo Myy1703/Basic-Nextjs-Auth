@@ -1,7 +1,9 @@
 import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
-import { supabase } from "./supabase";
+import { db } from "./db";
+import { users } from "./db/schema";
+import { eq } from "drizzle-orm";
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -17,14 +19,12 @@ export const authOptions: NextAuthOptions = {
           throw new Error("Email and password are required");
         }
 
-        // 2. Look up the user in Supabase
-        const { data: user, error } = await supabase
-          .from("users")
-          .select("*")
-          .eq("email", credentials.email)
-          .single();
+        // 2. Look up the user in the database via Drizzle
+        const user = await db.query.users.findFirst({
+          where: eq(users.email, credentials.email),
+        });
 
-        if (error || !user) {
+        if (!user) {
           throw new Error("Invalid email or password");
         }
 
